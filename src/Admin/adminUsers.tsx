@@ -317,6 +317,7 @@ function Modal({
 
 /* ---------------- Add / deduct crypto ---------------- */
 
+
 function AdjustBalanceModal({
   user,
   onClose,
@@ -337,6 +338,20 @@ function AdjustBalanceModal({
   const [error, setError] = useState("");
 
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Additional read-only fields returned by the users API.
+  const summaryUser = user as AdminUser & {
+    totalDeposits?: number | null;
+    totalProfits?: number | null;
+  };
+
+  const summaryMoney = (value?: number | null) => {
+    if (value === undefined || value === null || !Number.isFinite(Number(value))) {
+      return "—";
+    }
+
+    return money(Number(value));
+  };
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -373,20 +388,22 @@ function AdjustBalanceModal({
 
     if (!valid) {
       setError(
-        "Enter a positive amount with no more than 8 decimal places.",
+        "Enter a positive amount with no more than 8 decimal places."
       );
       return;
     }
 
     if (balanceAction === "deduct" && value > currentBalance) {
-      setError("The deduction cannot exceed the user's available balance.");
+      setError(
+        "The deduction cannot exceed the user's available balance."
+      );
       return;
     }
 
     const confirmed = window.confirm(
       `${balanceAction === "add" ? "Add" : "Deduct"} ${cryptoAmount(value)} ${currency} ${
         balanceAction === "add" ? "to" : "from"
-      } ${label(user)}'s account?`,
+      } ${label(user)}'s account?`
     );
 
     if (!confirmed) return;
@@ -406,17 +423,43 @@ function AdjustBalanceModal({
         adjustment?.newBalance ?? previewBalance;
 
       onDone(
-        `${currency} ${balanceAction === "add" ? "added to" : "deducted from"} ${label(user)}'s account. New ${currency} balance: ${cryptoAmount(finalBalance)}.`,
+        `${currency} ${
+          balanceAction === "add" ? "added to" : "deducted from"
+        } ${label(user)}'s account. New ${currency} balance: ${cryptoAmount(
+          finalBalance
+        )}.`
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to adjust the user's balance.",
+          : "Unable to adjust the user's balance."
       );
+
       setBusy(false);
     }
   }
+
+  const summaryCards = [
+    {
+      title: "Total Deposits",
+      value: summaryMoney(summaryUser.totalDeposits),
+      color: "text-blue-700",
+      background: "bg-blue-50",
+    },
+    {
+      title: "Total Profits",
+      value: summaryMoney(summaryUser.totalProfits),
+      color: "text-emerald-700",
+      background: "bg-emerald-50",
+    },
+    {
+      title: "USD Balance",
+      value: money(Number(user.balance ?? 0)),
+      color: "text-violet-700",
+      background: "bg-violet-50",
+    },
+  ];
 
   return (
     <Modal
@@ -430,7 +473,7 @@ function AdjustBalanceModal({
           id="adjust-balance-title"
           className="text-lg font-semibold text-slate-900"
         >
-          Manage crypto balance
+          Manage user funds
         </h2>
 
         <p className="text-sm text-slate-500">
@@ -438,135 +481,170 @@ function AdjustBalanceModal({
         </p>
       </div>
 
-      <div>
-        <label
-          htmlFor="balance-action"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Action
-        </label>
+      {/* Financial summary */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {summaryCards.map((card) => (
+          <div
+            key={card.title}
+            className={`rounded-xl p-3 ${card.background}`}
+          >
+            <p className="text-xs font-medium text-slate-500">
+              {card.title}
+            </p>
 
-        <select
-          id="balance-action"
-          value={balanceAction}
-          onChange={(e) =>
-            setBalanceAction(e.target.value as BalanceAction)
-          }
-          disabled={busy}
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
-        >
-          <option value="add">Add funds</option>
-          <option value="deduct">Deduct funds</option>
-        </select>
+            <p
+              className={`mt-2 wrap-break-word text-base font-bold tabular-nums ${card.color}`}
+            >
+              {card.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      <div>
-        <label
-          htmlFor="balance-currency"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Cryptocurrency
-        </label>
+      <div className="border-t border-slate-200 pt-4">
+        <h3 className="mb-3 text-sm font-semibold text-slate-900">
+          Cryptocurrency balance adjustment
+        </h3>
 
-        <select
-          id="balance-currency"
-          value={currency}
-          onChange={(e) =>
-            setCurrency(e.target.value as CryptoCurrency)
-          }
-          disabled={busy}
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
-        >
-          <option value="BTC">Bitcoin (BTC)</option>
-          <option value="SOL">Solana (SOL)</option>
-          <option value="ETH">Ethereum (ETH)</option>
-        </select>
-      </div>
+        <div className="space-y-4">
+          {/* Action */}
+          <div>
+            <label
+              htmlFor="balance-action"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Action
+            </label>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <p className="text-xs text-slate-500">
-          Current {currency} balance
-        </p>
-        <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
-          {cryptoAmount(currentBalance)} {currency}
-        </p>
-      </div>
+            <select
+              id="balance-action"
+              value={balanceAction}
+              onChange={(e) =>
+                setBalanceAction(e.target.value as BalanceAction)
+              }
+              disabled={busy}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            >
+              <option value="add">Add funds</option>
+              <option value="deduct">Deduct funds</option>
+            </select>
+          </div>
 
-      <div>
-        <label
-          htmlFor="crypto-amount"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Amount ({currency})
-        </label>
+          {/* Cryptocurrency */}
+          <div>
+            <label
+              htmlFor="balance-currency"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Cryptocurrency
+            </label>
 
-        <input
-          id="crypto-amount"
-          ref={inputRef}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="0.00000000"
-          disabled={busy}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-        />
+            <select
+              id="balance-currency"
+              value={currency}
+              onChange={(e) =>
+                setCurrency(e.target.value as CryptoCurrency)
+              }
+              disabled={busy}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            >
+              <option value="BTC">Bitcoin (BTC)</option>
+              <option value="SOL">Solana (SOL)</option>
+              <option value="ETH">Ethereum (ETH)</option>
+            </select>
+          </div>
 
-        {valid && !insufficient && (
-          <p className="mt-1.5 text-xs text-slate-500">
-            Estimated balance after adjustment:{" "}
-            <span className="font-medium text-slate-800">
-              {cryptoAmount(previewBalance)} {currency}
-            </span>
-          </p>
-        )}
-      </div>
+          {/* Current crypto balance */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">
+              Current {currency} balance
+            </p>
 
-      {insufficient && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          The amount exceeds the available {currency} balance.
-        </p>
-      )}
+            <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
+              {cryptoAmount(currentBalance)} {currency}
+            </p>
+          </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          {error}
-        </p>
-      )}
+          {/* Amount */}
+          <div>
+            <label
+              htmlFor="crypto-amount"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Amount ({currency})
+            </label>
 
-      <div className="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
-        >
-          Cancel
-        </button>
+            <input
+              id="crypto-amount"
+              ref={inputRef}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.00000000"
+              disabled={busy}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            />
 
-        <button
-          type="submit"
-          disabled={busy || !valid || insufficient}
-          className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-            balanceAction === "add"
-              ? "bg-emerald-700 hover:bg-emerald-800"
-              : "bg-red-600 hover:bg-red-700"
-          }`}
-        >
-          {busy
-            ? "Processing..."
-            : balanceAction === "add"
-              ? "Confirm addition"
-              : "Confirm deduction"}
-        </button>
+            {valid && !insufficient && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                Estimated balance after adjustment:{" "}
+                <span className="font-medium text-slate-800">
+                  {cryptoAmount(previewBalance)} {currency}
+                </span>
+              </p>
+            )}
+          </div>
+
+          {insufficient && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              The amount exceeds the available {currency} balance.
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
+
+          {/* Buttons */}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              disabled={busy || !valid || insufficient}
+              className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${
+                balanceAction === "add"
+                  ? "bg-emerald-700 hover:bg-emerald-800"
+                  : "bg-red-600 hover:bg-red-700"
+              }`}
+            >
+              {busy
+                ? "Processing..."
+                : balanceAction === "add"
+                  ? "Confirm addition"
+                  : "Confirm deduction"}
+            </button>
+          </div>
+        </div>
       </div>
     </Modal>
   );
 }
+
 
 /* ---------------- Delete user ---------------- */
 
